@@ -9,42 +9,114 @@
 ## アプリ概要
 ドット絵スタイルのPWAカレンダーアプリ。
 iOSのホーム画面に追加してアプリとして使用する。
+現在のバージョン：`1.1.0`（設定ページの「アプリ情報」に表示）
 
 ## ファイル構成
-- `index.html` … HTML・CSS・JS すべてを1ファイルに集約
-- `manifest.json` … PWA設定（アプリ名・テーマカラー）
+- `index.html` … HTML・CSS・JS すべてを1ファイルに集約（約2,080行）
+- `manifest.json` … PWA設定（アプリ名・テーマカラー・アイコン）
+  - アプリアイコンは data URI の SVG をインラインで埋め込み（外部ファイル不要）
 - `sw.js` … Service Worker（オフラインキャッシュ）
+- `icons/` … テンプレート用のドット絵PNG素材（9種）
+  - `barberpole.png` / `cake.png` / `dumbbell.png` / `gamepad.png` / `hospital.png`
+    `house.png` / `lipstick.png` / `ramen.png` / `sneaker.png`
+- `files.zip` … `icons/` と同じPNG素材のアーカイブ（配布用・アプリからは参照しない）
+
+ビルドツール・パッケージマネージャ・依存関係は一切なし。
+
+## 開発ワークフロー
+- **実行**：`index.html` をブラウザで開くだけ。ビルド・インストール手順は不要
+  - Service Worker と PWA を検証する場合はローカルHTTPサーバ経由で開く
+    （例：`python3 -m http.server 8000` → `http://localhost:8000/index.html`）
+    `file://` では Service Worker が登録されない
+- **テスト**：自動テストなし。ブラウザ実機（特にiOS Safari）で手動確認する
+- **キャッシュ更新**：`index.html` / `manifest.json` を変更しても、
+  Service Worker のキャッシュ優先戦略により古い内容が表示されることがある。
+  キャッシュ対象ファイルを変更したら `sw.js` の `CACHE_NAME`
+  （現在 `'pixel-cal-v1'`）をインクリメントすること
+- **アイコン追加**：`icons/` にPNGを置き、`index.html` の `PRESET_ICONS` 配列にパスを追加する
+
+## `index.html` のコードマップ
+1ファイル構成のため、以下のセクションコメントで位置を特定する。
+
+### CSS（`<style>` 内）
+`/* ===== ○○ ===== */` 形式で区切られている。
+リセット＆変数 → ヘッダー → メインコンテンツ → ページ切り替え → カレンダーエリア →
+テンプレートエリア → ボトムナビ → 時間設定ダイヤル → 予定一覧ページ →
+テンプレ管理ページ → テンプレ編集モーダル → 設定ページ → 予定詳細モーダル → メモモーダル
+
+### HTML（`<body>` 内）
+`<!-- ○○ -->` 形式で区切られている。
+ヘッダー → メインコンテンツ（4ページ）→ ボトムナビ → 各種モーダル
+（時間設定ダイヤル / 予定詳細 / 予定メモ / 日付メモ / テンプレート編集）
+
+### JS（`<script>` 内）
+`// ─── ○○ ───` 形式で区切られている。主要な関数は以下。
+
+| 区分 | 関数 |
+|------|------|
+| 永続化 | `loadEvents` / `saveEvents` / `loadTemplates` / `saveTemplates` / `loadDateMemos` / `saveDateMemos` |
+| ユーティリティ | `dateStr` / `formatDateLabel` / `genId` / `escapeHtml` / `hexToRgba` / `iconHTML` |
+| 描画 | `renderCalendar` / `renderTemplates` / `renderList` / `renderTplManage` |
+| ドラッグ＆ドロップ | `setupTouchDrag` / `moveGhost` / `handleDrop` |
+| 時間ダイヤル | `openDial` / `updateDialDisplay` / `syncPresetHighlight` |
+| モーダル | `openDetail` / `closeDetail` / `openEventMemo` / `saveEventMemo` / `openDateMemoDialog` / `saveDateMemo` / `openEditModal` / `saveTemplate` |
+| 設定 | `clearAllEvents` / `clearAllDateMemos` / `resetTemplates` |
+| ページ制御 | `switchPage` |
+
+### 主要な定数・状態変数
+- 定数：`MONTH_NAMES` / `PRESET_ICONS` / `PRESET_COLORS` / `DEFAULT_TEMPLATES` / `JAPANESE_HOLIDAYS`
+- 状態：`curYear` / `curMonth`（表示中の年月）、`events` / `templates` / `dateMemos`（localStorageのキャッシュ）
 
 ## デザイン
 - スタイル：ドット絵・ゲーム風
-- 背景：`#1a0f00`
-- メインカラー：`#FFB800`（マスタードイエロー）
-- ブラウン：`#6F4E37` / クリーム：`#FFE8D6`
 - フォント：`'Courier New'`
-- 日曜：赤系（`#cc3300`）、土曜：`#FFB800`、今日：`#FFB800` 枠線
-- 祝日：`#ff6b6b`（赤系）
+- 色は `:root` のCSS変数で定義。**ハードコードせず変数を使うこと**
+
+| 変数 | 値 | 用途 |
+|------|-----|------|
+| `--bg` | `#1a0f00` | 背景 |
+| `--main` | `#FFB800` | メイン（マスタードイエロー）・土曜・今日の枠線 |
+| `--brown` | `#6F4E37` | ブラウン |
+| `--cream` | `#FFE8D6` | 基本テキスト |
+| `--sun` | `#cc3300` | 日曜 |
+| `--sat` | `#FFB800` | 土曜 |
+| `--cell-bg` | `#241508` | 日付セル背景 |
+| `--border` | `#5a3e28` | 枠線 |
+| `--gray` | `#4a3a28` | グレー |
+| `--text-dim` | `#7a5c3e` | 補助テキスト |
+| `--holiday` | `#ff6b6b` | 祝日 |
+
 - 当月以外の日付：`opacity: 0.28` でグレーアウト
+
+## アイコンの扱い（重要）
+テンプレート／予定のアイコンは **絵文字ではなくPNG画像パス**（例：`icons/ramen.png`）。
+- `iconHTML(icon, size)` がパスを受け取り `<img>` タグを返す
+- パスに `/` を含まない値（＝絵文字）は空文字を返し、**描画されない**
+- 選択肢は `PRESET_ICONS` の9種のみ。編集モーダルのピッカーはクラス名が
+  `.emoji-grid` / `.emoji-opt` だが、中身は画像である（旧実装の名残）
+- 例外的に、メモの有無を示すバッジのみ絵文字を直接使用：予定は 📝、日付メモは 📋
 
 ## 実装済み機能
 
 ### カレンダー
 - 月表示カレンダー（7列グリッド、前月・次月切り替え）
 - 予定ラベル表示（1セルにつき最大2件）＋超過分は件数バッジ表示
-- 日本の祝日表示（2025〜2027年）
-  - 祝日の日付数字を赤系（`#ff6b6b`）で表示
+- 日本の祝日表示（2025〜2027年、`JAPANESE_HOLIDAYS` にハードコード）
+  - 祝日の日付数字を赤系（`--holiday`）で表示
   - 日付数字の下に祝日名（例：「成人の日」「建国記念日」）を小さく赤系で表示
   - 振替休日も含む
+  - **2028年以降を表示するには `JAPANESE_HOLIDAYS` への追記が必要**
 
 ### テンプレート
 - テンプレート管理（追加・編集・削除）
 - テンプレートを日付セルへドラッグ＆ドロップで予定登録
   - PC：HTML5 Drag & Drop API
-  - スマホ：`touchstart` / `touchmove` / `touchend`
+  - スマホ：`touchstart` / `touchmove` / `touchend`（`setupTouchDrag`）＋ゴースト要素追従
 - テンプレートエリアの開閉（ハンドルタップ / スワイプ）
   - 折りたたみ時は `max-height: 0` で完全に隠れる
 - テンプレートエリア右端に「＋」ボタンを常時表示（テンプレ管理ページへ遷移）
 - テンプレートが何個あっても横スクロールで対応（細いスクロールバー表示）
-- テンプレートアイコン：64×64px、絵文字 33px（大型表示）
+- テンプレートアイコン：64×64pxのタイル、内側の画像は72%サイズ
 - テンプレート名：10px
 
 ### 時間設定ダイヤル
@@ -77,12 +149,12 @@ iOSのホーム画面に追加してアプリとして使用する。
 - 各行から削除・メモ編集が可能
 
 ### 設定
-- 全予定を削除
-- 全日付メモを削除
-- テンプレートを初期化
+- アプリ情報（バージョン表示）
+- テンプレート管理ページへの導線
+- 全予定を削除 / 全日付メモを削除 / テンプレートを初期化
 
 ### データ永続化
-- すべてのデータを `localStorage` に保存
+- すべてのデータを `localStorage` に保存（サーバ・API連携なし）
 - PWA対応（`manifest.json` + `sw.js`）
 
 ## データ構造（localStorage）
@@ -93,17 +165,20 @@ iOSのホーム画面に追加してアプリとして使用する。
 | `pixel-cal-templates` | テンプレートデータ（配列） |
 | `pixel-cal-date-memos` | 日付メモデータ（日付をキーとしたオブジェクト） |
 
+日付キーは `YYYY-MM-DD` 形式（`dateStr()` が生成）。
+`pixel-cal-templates` が未保存の場合は `DEFAULT_TEMPLATES` が使われる。
+
 ```json
 {
   "pixel-cal-events": {
     "2026-06-11": [
       {
         "id": "e1234abc",
-        "name": "釣り",
-        "icon": "🎣",
-        "color": "#2196f3",
-        "time": "06:00",
-        "memo": "道具を前日に確認する"
+        "name": "ラーメン",
+        "icon": "icons/ramen.png",
+        "color": "#ff5722",
+        "time": "12:00",
+        "memo": "新店を試す"
       }
     ]
   },
@@ -113,14 +188,19 @@ iOSのホーム画面に追加してアプリとして使用する。
   "pixel-cal-templates": [
     {
       "id": "t1",
-      "icon": "🎣",
-      "name": "釣り",
-      "color": "#2196f3",
-      "defaultTime": "06:00"
+      "icon": "icons/dumbbell.png",
+      "name": "筋トレ",
+      "color": "#4caf50",
+      "defaultTime": "19:00"
     }
   ]
 }
 ```
+
+補足：
+- 予定の `id` は `genId()`（`e` + タイムスタンプ + ランダム文字）で生成
+- `time` が空文字 `''` の場合は「終日」扱い
+- テンプレートの `defaultTime` が空文字の場合は時刻未設定で開始
 
 ## ボトムナビ構成
 | タブ | ページID | 内容 |
@@ -130,10 +210,17 @@ iOSのホーム画面に追加してアプリとして使用する。
 | テンプレ | `page-template` | テンプレートの管理（追加・編集・削除） |
 | 設定 | `page-settings` | データ管理・アプリ情報 |
 
+`switchPage(name)` が `.page` / `.nav-item` の `active` を付け替える。
+ヘッダー（月ナビ）はカレンダー以外のページでも表示される。
+
 ## コーディングルール
 - 単一ファイル構成を維持する（`index.html` に集約）
 - 新しいライブラリは追加しない（バニラ JS・CSS・HTML のみ）
+- ビルド手順を必要とする変更は行わない
 - コメントは日本語で記述
+- 色は `:root` のCSS変数を使う（ハードコード禁止）
+- ユーザー入力を innerHTML に埋め込む際は `escapeHtml()` を通す
+- データ変更後は `save*()` → 該当の `render*()` を必ず呼ぶ
 - 機能の追加・変更が完了したら `CLAUDE.md` の「実装済み機能」と「データ構造」を更新すること
 
 ## トークン・コスト最適化ガイドライン
@@ -146,6 +233,8 @@ iOSのホーム画面に追加してアプリとして使用する。
 
 2. **コンテキストの効率化**
    - 現在のタスクに関係のないファイルを読み込まない
+   - `index.html` は約2,080行と大きいため、セクションコメントを目印に
+     `grep` で必要な範囲だけを読む（全文読み込みは避ける）
    - タスク完了後に別の話題へ移る際は `/clear` や新しいチャットを促す
 
 3. **検索・探索の制限**
